@@ -1363,18 +1363,30 @@ def _baked_home_link(out):
     return re.search(r'"home_link":\s*"([^"]+)"', html).group(1)
 
 
-def test_p2_the_fallback_links_to_the_selected_clubs_page(affirmed, tmp_path):
-    base = "https://popquiz.rustnyc.org/last"
+def test_p2_the_no_push_fallback_links_to_the_selected_clubs_page(affirmed, tmp_path):
+    base = "https://rustnyc-popquiz.fly.dev/last"
     for extra, want in ((["--club", "la"], base + "/la"), (["--club", "nyc"], base), ([], base)):
         out = tmp_path / ("o" + "".join(extra).replace("-", ""))
         assert run("schedule", "q3", "--date", NIGHT.isoformat(), "--no-push", "--out", out, "--bank", affirmed, *extra) == 0
         assert _baked_home_link(out) == want, extra
 
 
-def test_p2_an_explicit_home_link_wins(affirmed, tmp_path):
+@pytest.mark.parametrize(("club", "path"), [("rustnyc", "/last"), ("nyc", "/last"), ("la", "/last/la")])
+def test_p2_the_pushed_fallback_links_to_the_room_it_was_scheduled_on(affirmed, room, tmp_path, club, path):
+    room((201, {"scheduled": "new"}))
     out = tmp_path / "o"
-    assert run("schedule", "q3", "--date", NIGHT.isoformat(), "--no-push", "--out", out, "--bank", affirmed,
-               "--club", "la", "--home-link", "https://example.test/mine") == 0
+    base = "https://recap-fixture.fly.dev"
+    assert run("schedule", "q3", "--date", NIGHT.isoformat(), "--room", base + "/", "--out", out,
+               "--bank", affirmed, "--club", club) == 0
+    assert _baked_home_link(out) == base + path
+
+
+@pytest.mark.parametrize("target", [("--no-push",), ("--room", "https://recap-fixture.fly.dev")])
+def test_p2_an_explicit_home_link_wins(affirmed, room, tmp_path, target):
+    room((201, {"scheduled": "new"}))
+    out = tmp_path / "o"
+    assert run("schedule", "q3", "--date", NIGHT.isoformat(), "--out", out, "--bank", affirmed,
+               "--club", "la", "--home-link", "https://example.test/mine", *target) == 0
     assert _baked_home_link(out) == "https://example.test/mine"
 
 
