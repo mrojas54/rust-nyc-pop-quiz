@@ -7,9 +7,9 @@
 //! - `PORT` — set by Fly. Present: bind `0.0.0.0:<PORT>`. Absent: bind
 //!   `127.0.0.1:3000`, the local default.
 //! - `POPQUIZ_PUBLIC_URL` — the scheme and host people reach the room at,
-//!   e.g. `https://rustnyc-popquiz.fly.dev`. `join_url` is `{this}/{code}` and
-//!   the host's resume link lives under it (AC-28, AC-50). Absent: the loopback
-//!   address the room binds.
+//!   e.g. `https://rustnyc-popquiz.fly.dev`. It supplies the join and resume links
+//!   (AC-28, AC-50) and the released wall's recap link (§5.5). Absent: the
+//!   loopback address the room binds.
 //! - `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_GUILD_ID`,
 //!   `DISCORD_ROLE_ID` — the Discord application and the guild and role that
 //!   may host the default club `rustnyc` (SPEC §8, T-10). All four required and non-empty; the three ids
@@ -25,11 +25,6 @@ use std::fmt;
 use std::net::{Ipv4Addr, SocketAddr};
 
 use crate::rooms::Urls;
-
-/// SPEC §13's take-it-home page, where the released wall points (§5.5). The
-/// same address the static fallback links to (PQ-12, D-24): the page lives on
-/// the meetup's own host, whichever host serves the room.
-pub const TAKE_IT_HOME: &str = "https://popquiz.rustnyc.org/last";
 
 const DEFAULT_PORT: u16 = 3000;
 
@@ -111,8 +106,8 @@ impl Config {
         Ok(Config {
             bind,
             urls: Urls {
+                home: format!("{base}/last"),
                 base,
-                home: TAKE_IT_HOME.to_string(),
             },
             admin_token,
             discord,

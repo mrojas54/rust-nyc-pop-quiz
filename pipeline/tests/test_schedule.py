@@ -888,7 +888,7 @@ def test_ac102_one_call_writes_the_file_and_its_sheet_from_the_arranged_record(a
         page, sheet = out / "q3.html", out / "q3.host-sheet.txt"
         assert page.is_file() and sheet.is_file()
         arranged = schedule.arrange(load_question(affirmed, "q3"), day)
-        assert page.read_text() == fallback.build_html(arranged)
+        assert page.read_text() == fallback.build_html(arranged, home_link="https://room.test/last")
         assert sheet.read_text() == fallback.host_sheet(arranged)
         pushed = json.loads(fake.requests[-1].data)
         assert pushed["options"] == question_to_dict(arranged)["options"]

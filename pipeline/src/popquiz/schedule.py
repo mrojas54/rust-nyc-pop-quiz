@@ -794,19 +794,20 @@ def _print_reserve(bank_dir: Path, args: argparse.Namespace) -> None:
         print(line)
 
 
-def home_link_for(club: str, explicit: str | None = None) -> str:
+def home_link_for(
+    club: str, explicit: str | None = None, *, default_club_link: str = fallback.DEFAULT_HOME_LINK
+) -> str:
     """The take-it-home link a club's fallback shows: its own page, `/last/{club}`;
     the default club's is `/last`. An explicit `--home-link` wins (D-26)."""
     if explicit:
         return explicit
     club = canonical_club(club)
-    return fallback.DEFAULT_HOME_LINK if club == DEFAULT_CLUB else f"{fallback.DEFAULT_HOME_LINK}/{club}"
+    return default_club_link if club == DEFAULT_CLUB else f"{default_club_link}/{club}"
 
 
 def _schedule(args: argparse.Namespace) -> int:
     if not CLUB_SLUG.fullmatch(args.club):
         raise ScheduleError(f"{args.club!r} is not a club name (a-z, 0-9 and -, 1 to 24)")
-    home_link = home_link_for(args.club, args.home_link)
     question = load_question(args.bank, args.question_id)
     why = refusal(question, args.club, recordings=args.bank / verify.RECORDINGS)
     if not why and args.replay:
@@ -820,9 +821,11 @@ def _schedule(args: argparse.Namespace) -> int:
             "so they are written outside it"
         )
     token = None
+    default_club_link = fallback.DEFAULT_HOME_LINK
     if not args.no_push:
-        room_url(args.room, "")
+        default_club_link = room_url(args.room, "/last")
         token = admin_token()
+    home_link = home_link_for(args.club, args.home_link, default_club_link=default_club_link)
     arranged = arrange(question, args.date)
     # Render both files before anything is sent, so a record the fallback refuses
     # is refused before the room ever sees it.
