@@ -46,10 +46,8 @@ from popquiz.verify import ProvenanceError, check_question
 
 LETTERS = ("A", "B", "C", "D", "E")
 
-#: Where the released wall links to: take-it-home, which SPEC 13 names `/last`
-#: (the loved prototype's link, and the wall's QR golden). The host is T-09's, so
-#: this is a hypothesis until it deploys; T-20 passes the real one.
-DEFAULT_HOME_LINK = "https://popquiz.rustnyc.org/last"
+#: Take-it-home URL for an offline fallback generated without a room URL.
+DEFAULT_HOME_LINK = "https://rustnyc-popquiz.fly.dev/last"
 
 REPO = Path(__file__).resolve().parents[3]
 WEB = REPO / "web"

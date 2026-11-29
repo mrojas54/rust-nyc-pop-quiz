@@ -17,7 +17,7 @@ use serde_json::json;
 use tower::ServiceExt;
 
 use common::{http, q3, TestAuth, ORGANIZER};
-use room::config::{Config, ConfigError, TAKE_IT_HOME};
+use room::config::{Config, ConfigError};
 use room::rooms::AppState;
 
 fn config(pairs: &[(&str, &str)]) -> Result<Config, ConfigError> {
@@ -55,7 +55,7 @@ fn nothing_set_is_the_local_default() {
     let c = config(&[]).unwrap();
     assert_eq!(c.bind, addr("127.0.0.1:3000"));
     assert_eq!(c.urls.base, "http://127.0.0.1:3000");
-    assert_eq!(c.urls.home, TAKE_IT_HOME);
+    assert_eq!(c.urls.home, "http://127.0.0.1:3000/last");
 }
 
 #[test]
@@ -100,8 +100,9 @@ fn the_public_url_is_the_base_of_every_link() {
         let c = config(&[("PORT", "8080"), ("POPQUIZ_PUBLIC_URL", raw)]).unwrap();
         assert_eq!(c.urls.base, base, "{raw:?}");
         assert_eq!(
-            c.urls.home, TAKE_IT_HOME,
-            "take-it-home is §13's page, whatever the room's host"
+            c.urls.home,
+            format!("{base}/last"),
+            "the released wall links to the recap on the configured public host"
         );
     }
 }

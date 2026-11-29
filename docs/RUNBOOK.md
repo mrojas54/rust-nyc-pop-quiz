@@ -221,6 +221,17 @@ the night when the room cannot be reached. For a night you already know the
 room is down, `--no-push` in place of `--room` writes the two files and sends
 nothing, with no token needed.
 
+The fallback's recap QR uses the public URL passed to `--room`. With
+`--no-push`, it defaults to `https://rustnyc-popquiz.fly.dev/last` for Rust
+NYC. Other clubs use `/last/{club}`. Regenerate older fallback files to pick
+up the new address.
+
+If you run the fallback without releasing a live room, the default QR can
+lead to a server that's down, an empty recap, or an earlier meetup's question.
+The room keeps each club's latest released recap in memory, so a restart or
+deploy clears it. Use `--home-link` when building the fallback to point the
+QR to a persistent page that's available independently of the room.
+
 The flags come from `just schedule --help` and `just sync --help`.
 
 You may push more than one question for the same date, one `just schedule`

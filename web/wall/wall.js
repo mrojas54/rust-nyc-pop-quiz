@@ -137,8 +137,7 @@
     return '<div class="title-card">' + inner + "</div>";
   }
 
-  /* The released link without its scheme, as the prototype shows it
-     (`popquiz.rustnyc.org/last`). The QR carries the whole link. */
+  /* The wall displays the released link without its scheme. The QR encodes the full URL. */
   function displayLink(link) {
     return String(link).replace(/^https?:\/\//, "");
   }

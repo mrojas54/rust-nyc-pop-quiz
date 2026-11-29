@@ -17,6 +17,7 @@ import io
 import json
 import re
 import shutil
+import tomllib
 import urllib.error
 from datetime import date, timedelta
 from pathlib import Path
@@ -888,7 +889,7 @@ def test_ac102_one_call_writes_the_file_and_its_sheet_from_the_arranged_record(a
         page, sheet = out / "q3.html", out / "q3.host-sheet.txt"
         assert page.is_file() and sheet.is_file()
         arranged = schedule.arrange(load_question(affirmed, "q3"), day)
-        assert page.read_text() == fallback.build_html(arranged)
+        assert page.read_text() == fallback.build_html(arranged, home_link="https://room.test/last")
         assert sheet.read_text() == fallback.host_sheet(arranged)
         pushed = json.loads(fake.requests[-1].data)
         assert pushed["options"] == question_to_dict(arranged)["options"]
@@ -1188,6 +1189,24 @@ def test_ac101_plain_http_to_a_local_room_is_allowed():
     assert schedule.room_url("https://rustnyc-popquiz.fly.dev", "/admin/used") == "https://rustnyc-popquiz.fly.dev/admin/used"
 
 
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://room.test/?a=1",
+        "https://room.test?",
+        "https://room.test#f",
+        "https://room.test#",
+    ],
+)
+def test_schedule_refuses_room_urls_with_queries_or_fragments(affirmed, room, tmp_path, capsys, url):
+    fake = room((201, {"scheduled": "new"}))
+    out = tmp_path / "out"
+    code = run(
+        "schedule", "q3", "--date", NIGHT.isoformat(), "--room", url, "--out", out, "--bank", affirmed
+    )
+    assert_refused(code, capsys, fake, out, "without a query or fragment")
+
+
 def test_ac102_the_fallback_is_never_written_inside_the_repository(affirmed, room, capsys):
     fake = room((201, {"scheduled": "new"}))
     out = REPO / "pipeline" / "never-written-here"
@@ -1363,18 +1382,33 @@ def _baked_home_link(out):
     return re.search(r'"home_link":\s*"([^"]+)"', html).group(1)
 
 
-def test_p2_the_fallback_links_to_the_selected_clubs_page(affirmed, tmp_path):
-    base = "https://popquiz.rustnyc.org/last"
+def test_p2_the_no_push_fallback_links_to_the_selected_clubs_page(affirmed, tmp_path):
+    with (REPO / "fly.toml").open("rb") as config:
+        public_url = tomllib.load(config)["env"]["POPQUIZ_PUBLIC_URL"]
+    base = public_url.strip().removesuffix("/") + "/last"
+    assert fallback.DEFAULT_HOME_LINK == base
     for extra, want in ((["--club", "la"], base + "/la"), (["--club", "nyc"], base), ([], base)):
         out = tmp_path / ("o" + "".join(extra).replace("-", ""))
         assert run("schedule", "q3", "--date", NIGHT.isoformat(), "--no-push", "--out", out, "--bank", affirmed, *extra) == 0
         assert _baked_home_link(out) == want, extra
 
 
-def test_p2_an_explicit_home_link_wins(affirmed, tmp_path):
+@pytest.mark.parametrize(("club", "path"), [("rustnyc", "/last"), ("nyc", "/last"), ("la", "/last/la")])
+def test_p2_the_pushed_fallback_links_to_the_room_it_was_scheduled_on(affirmed, room, tmp_path, club, path):
+    room((201, {"scheduled": "new"}))
     out = tmp_path / "o"
-    assert run("schedule", "q3", "--date", NIGHT.isoformat(), "--no-push", "--out", out, "--bank", affirmed,
-               "--club", "la", "--home-link", "https://example.test/mine") == 0
+    base = "https://recap-fixture.fly.dev"
+    assert run("schedule", "q3", "--date", NIGHT.isoformat(), "--room", base + "/", "--out", out,
+               "--bank", affirmed, "--club", club) == 0
+    assert _baked_home_link(out) == base + path
+
+
+@pytest.mark.parametrize("target", [("--no-push",), ("--room", "https://recap-fixture.fly.dev")])
+def test_p2_an_explicit_home_link_wins(affirmed, room, tmp_path, target):
+    room((201, {"scheduled": "new"}))
+    out = tmp_path / "o"
+    assert run("schedule", "q3", "--date", NIGHT.isoformat(), "--out", out, "--bank", affirmed,
+               "--club", "la", "--home-link", "https://example.test/mine", *target) == 0
     assert _baked_home_link(out) == "https://example.test/mine"
 
 
