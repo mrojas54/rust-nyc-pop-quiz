@@ -1188,6 +1188,24 @@ def test_ac101_plain_http_to_a_local_room_is_allowed():
     assert schedule.room_url("https://rustnyc-popquiz.fly.dev", "/admin/used") == "https://rustnyc-popquiz.fly.dev/admin/used"
 
 
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://room.test/?a=1",
+        "https://room.test?",
+        "https://room.test#f",
+        "https://room.test#",
+    ],
+)
+def test_schedule_refuses_room_urls_with_queries_or_fragments(affirmed, room, tmp_path, capsys, url):
+    fake = room((201, {"scheduled": "new"}))
+    out = tmp_path / "out"
+    code = run(
+        "schedule", "q3", "--date", NIGHT.isoformat(), "--room", url, "--out", out, "--bank", affirmed
+    )
+    assert_refused(code, capsys, fake, out, "without a query or fragment")
+
+
 def test_ac102_the_fallback_is_never_written_inside_the_repository(affirmed, room, capsys):
     fake = room((201, {"scheduled": "new"}))
     out = REPO / "pipeline" / "never-written-here"
