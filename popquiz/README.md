@@ -44,7 +44,7 @@ The binary's environment (`src/server/config.rs`):
 | Variable | Unset | Set |
 |---|---|---|
 | `PORT` | bind `127.0.0.1:3000` | bind `0.0.0.0:<PORT>` (Fly) |
-| `POPQUIZ_PUBLIC_URL` | `http://127.0.0.1:<port>` | the base of every join link and resume link, e.g. `https://rustnyc-popquiz.fly.dev` |
+| `POPQUIZ_PUBLIC_URL` | `http://127.0.0.1:<port>` | the base of join, resume and recap links, e.g. `https://rustnyc-popquiz.fly.dev` |
 | `DISCORD_CLIENT_ID` | a startup error | the Discord application's id (digits) |
 | `DISCORD_CLIENT_SECRET` | a startup error | the application's OAuth2 secret; never printed, logged or sent anywhere but Discord's token endpoint |
 | `DISCORD_GUILD_ID` | a startup error | the Rust NYC server's id (digits) |
@@ -54,8 +54,8 @@ The binary's environment (`src/server/config.rs`):
 The OAuth redirect URI is not a variable: it is `POPQUIZ_PUBLIC_URL` +
 `/auth/discord/callback`, and the Discord application must register exactly it.
 
-The released wall's take-it-home link is SPEC §13's `https://popquiz.rustnyc.org/last`
-in every configuration, the same one the static fallback uses.
+The released wall and its QR point to `/last` on `POPQUIZ_PUBLIC_URL` for
+Rust NYC and `/last/{club}` for other clubs (SPEC §13).
 
 ## Source layout
 
