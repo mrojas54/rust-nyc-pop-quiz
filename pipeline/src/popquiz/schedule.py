@@ -471,8 +471,10 @@ def admin_token(environ: dict[str, str] | None = None) -> str:
 
 
 def room_url(room: str, path: str) -> str:
-    """`{room}{path}`, refusing a room the token must not be sent to: https, or
-    plain http to this machine for a local room."""
+    """Append a path to an HTTPS base URL or a loopback HTTP base URL."""
+    # Reject bare delimiters too, since the path is appended as text.
+    if "?" in room or "#" in room:
+        raise ScheduleError("--room must be a base URL without a query or fragment")
     parts = urllib.parse.urlsplit(room)
     if parts.scheme == "https" or (parts.scheme == "http" and parts.hostname in LOOPBACK):
         return f"{room.rstrip('/')}{path}"
