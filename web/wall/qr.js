@@ -37,7 +37,7 @@
 
    Proven two ways: web/test/wall.test.js pins a golden matrix and the
    structural invariants (finders, timing, BCH-valid format bits); the golden
-   was decoded by an independent reader (macOS CoreImage) at validation, which
+   was decoded by an independent reader at validation, which
    is the only proof that matters — a QR that this file's own logic agrees with
    and no phone can read is worth nothing.
    =========================================================================== */
