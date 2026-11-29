@@ -17,6 +17,7 @@ import io
 import json
 import re
 import shutil
+import tomllib
 import urllib.error
 from datetime import date, timedelta
 from pathlib import Path
@@ -1382,7 +1383,10 @@ def _baked_home_link(out):
 
 
 def test_p2_the_no_push_fallback_links_to_the_selected_clubs_page(affirmed, tmp_path):
-    base = "https://rustnyc-popquiz.fly.dev/last"
+    with (REPO / "fly.toml").open("rb") as config:
+        public_url = tomllib.load(config)["env"]["POPQUIZ_PUBLIC_URL"]
+    base = public_url.strip().removesuffix("/") + "/last"
+    assert fallback.DEFAULT_HOME_LINK == base
     for extra, want in ((["--club", "la"], base + "/la"), (["--club", "nyc"], base), ([], base)):
         out = tmp_path / ("o" + "".join(extra).replace("-", ""))
         assert run("schedule", "q3", "--date", NIGHT.isoformat(), "--no-push", "--out", out, "--bank", affirmed, *extra) == 0
