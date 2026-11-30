@@ -193,15 +193,23 @@ def test_the_container_does_not_survive_the_timeout(pin) -> None:
     name = "popquiz-sandbox-timeout-probe"
     subprocess.run(["docker", "rm", "-f", name], capture_output=True, check=False)
 
-    run_in_sandbox(program("loops_forever"), "run", pin=_with_timeout(pin, LOOP_TIMEOUT), container_name=name)
+    result = run_in_sandbox(
+        program("loops_forever"),
+        "run",
+        pin=_with_timeout(pin, LOOP_TIMEOUT),
+        container_name=name,
+    )
+
+    assert result.timed_out
+    assert result.exit_code is None
 
     still_there = subprocess.run(
         ["docker", "ps", "-a", "--filter", f"name=^{name}$", "--format", "{{.Names}}"],
         capture_output=True,
         text=True,
-        check=False,
+        check=True,
     )
-    assert name not in still_there.stdout, f"{name} outlived its deadline"
+    assert name not in still_there.stdout.splitlines(), f"{name} outlived its deadline"
 
 
 # --- The image is the one the pin describes ----------------------------------
