@@ -187,6 +187,34 @@ def test_a_program_that_loops_forever_is_killed_on_expiry(pin) -> None:
     )
 
 
+def _docker_lists_container(name: str) -> bool:
+    listed = subprocess.run(
+        ["docker", "ps", "-a", "--filter", f"name=^{name}$", "--format", "{{.Names}}"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return name in listed.stdout.splitlines()
+
+
+def _assert_container_removed(name: str) -> None:
+    assert not _docker_lists_container(name), f"{name} outlived its deadline"
+
+
+def test_cleanup_check_retries_a_transient_listing(monkeypatch: pytest.MonkeyPatch) -> None:
+    name = "popquiz-sandbox-timeout-probe"
+    listings = iter((f"{name}\n", ""))
+
+    def docker_ps(argv: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(argv, 0, stdout=next(listings))
+
+    monkeypatch.setattr(subprocess, "run", docker_ps)
+
+    _assert_container_removed(name)
+
+    assert next(listings, None) is None
+
+
 def test_the_container_does_not_survive_the_timeout(pin) -> None:
     """"Hard timeout" means the container is gone, not merely orphaned. Killing the
     `docker` CLI would leave it running and still holding its limits."""
@@ -203,13 +231,7 @@ def test_the_container_does_not_survive_the_timeout(pin) -> None:
     assert result.timed_out
     assert result.exit_code is None
 
-    still_there = subprocess.run(
-        ["docker", "ps", "-a", "--filter", f"name=^{name}$", "--format", "{{.Names}}"],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    assert name not in still_there.stdout.splitlines(), f"{name} outlived its deadline"
+    _assert_container_removed(name)
 
 
 # --- The image is the one the pin describes ----------------------------------
