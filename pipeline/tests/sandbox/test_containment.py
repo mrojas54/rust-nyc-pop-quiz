@@ -26,6 +26,7 @@ import os
 import pathlib
 import subprocess
 import time
+from uuid import uuid4
 
 import pytest
 
@@ -223,6 +224,21 @@ def test_cleanup_check_retries_a_transient_listing(monkeypatch: pytest.MonkeyPat
     _assert_container_removed(name)
 
     assert next(listings, None) is None
+
+
+def test_cleanup_check_detects_a_container_left_behind(pin: Pin) -> None:
+    name = f"popquiz-sandbox-list-probe-{uuid4().hex[:12]}"
+    subprocess.run(
+        ["docker", "create", "--network", "none", "--name", name, pin.image, "true"],
+        capture_output=True,
+        check=True,
+    )
+    try:
+        subprocess.run(["docker", "start", "--attach", name], capture_output=True, check=True)
+        with pytest.raises(AssertionError, match=f"{name} is still listed"):
+            _assert_container_removed(name)
+    finally:
+        subprocess.run(["docker", "rm", "-f", name], capture_output=True, check=True)
 
 
 def test_the_container_does_not_survive_the_timeout(pin: Pin) -> None:
