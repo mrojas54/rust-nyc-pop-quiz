@@ -53,6 +53,8 @@ COMPILE_AND_RUN_TIMEOUT = 300
 #: program, since `run` compiles in the same container, and nothing else — the
 #: mechanism is under test here, not the configured number.
 LOOP_TIMEOUT = 30
+
+#: Docker can still list the container while auto-removal finishes.
 CONTAINER_REMOVAL_GRACE = 2
 
 
@@ -227,6 +229,7 @@ def test_cleanup_check_retries_a_transient_listing(monkeypatch: pytest.MonkeyPat
 
 
 def test_cleanup_check_detects_a_container_left_behind(pin: Pin) -> None:
+    """Use an exited container to exercise the listing's `-a` flag."""
     name = f"popquiz-sandbox-list-probe-{uuid4().hex[:12]}"
     subprocess.run(
         ["docker", "create", "--network", "none", "--name", name, pin.image, "true"],
