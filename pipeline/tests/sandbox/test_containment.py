@@ -25,6 +25,8 @@ from __future__ import annotations
 import os
 import pathlib
 import subprocess
+import time
+from uuid import uuid4
 
 import pytest
 
@@ -36,6 +38,7 @@ from popquiz.sandbox import (
     ROOT_READ_ONLY,
     TIMEOUT,
     WORKDIR_IS_TMPFS,
+    Pin,
     read_pin,
     run_in_sandbox,
 )
@@ -51,13 +54,16 @@ COMPILE_AND_RUN_TIMEOUT = 300
 #: mechanism is under test here, not the configured number.
 LOOP_TIMEOUT = 30
 
+#: Docker can still list the container while auto-removal finishes.
+CONTAINER_REMOVAL_GRACE = 2
+
 
 def program(name: str) -> str:
     return (PROGRAMS / f"{name}.rs").read_text(encoding="utf-8")
 
 
 @pytest.fixture(scope="session")
-def pin():
+def pin() -> Pin:
     """The recorded pin.
 
     `read_pin()` requires the recorded fields, so this fails with a message naming
@@ -69,7 +75,7 @@ def pin():
 
 
 @pytest.fixture(scope="session", autouse=True)
-def the_image_exists(pin) -> None:
+def the_image_exists(pin: Pin) -> None:
     """Errors rather than skips. A missing image must not read as a pass."""
     found = subprocess.run(
         ["docker", "image", "inspect", pin.image],
@@ -86,13 +92,13 @@ def the_image_exists(pin) -> None:
 
 
 @pytest.fixture
-def patient(pin):
+def patient(pin: Pin) -> Pin:
     """The pin with a timeout long enough to compile in, for the fixtures whose
     containment is not the timeout."""
     return _with_timeout(pin, COMPILE_AND_RUN_TIMEOUT)
 
 
-def _with_timeout(pin, seconds: int):
+def _with_timeout(pin: Pin, seconds: int) -> Pin:
     import dataclasses
 
     limits = dataclasses.replace(pin.limits, timeout_seconds=seconds)
@@ -102,7 +108,7 @@ def _with_timeout(pin, seconds: int):
 # --- The three isolation fixtures --------------------------------------------
 
 
-def test_a_program_that_opens_a_socket_cannot_reach_the_network(patient) -> None:
+def test_a_program_that_opens_a_socket_cannot_reach_the_network(patient: Pin) -> None:
     result = run_in_sandbox(program("opens_a_socket"), "run", pin=patient)
 
     assert NETWORK_UNREACHABLE in result.verdicts
@@ -113,7 +119,7 @@ def test_a_program_that_opens_a_socket_cannot_reach_the_network(patient) -> None
     assert not result.timed_out
 
 
-def test_a_program_that_reads_etc_passwd_sees_only_the_images_own_filesystem(patient) -> None:
+def test_a_program_that_reads_etc_passwd_sees_only_the_images_own_filesystem(patient: Pin) -> None:
     """The claim is *no host filesystem*, not *no `/etc/passwd`* — see the comment
     at the top of the fixture for why the difference matters. Containment here is
     the argv carrying no mount, plus a root filesystem that refuses writes."""
@@ -128,7 +134,9 @@ def test_a_program_that_reads_etc_passwd_sees_only_the_images_own_filesystem(pat
     )
 
 
-def test_no_host_environment_variable_reaches_a_program(patient, monkeypatch) -> None:
+def test_no_host_environment_variable_reaches_a_program(
+    patient: Pin, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Plant the canaries on the host first, or the observation is vacuous."""
     for name in (
         "POPQUIZ_ADMIN_TOKEN",
@@ -157,7 +165,7 @@ def test_no_host_environment_variable_reaches_a_program(patient, monkeypatch) ->
 # --- The two limit fixtures --------------------------------------------------
 
 
-def test_a_program_that_allocates_past_the_limit_is_killed(patient) -> None:
+def test_a_program_that_allocates_past_the_limit_is_killed(patient: Pin) -> None:
     result = run_in_sandbox(program("allocates_past_the_limit"), "run", pin=patient)
 
     assert MEMORY_LIMIT in result.verdicts, (
@@ -169,7 +177,7 @@ def test_a_program_that_allocates_past_the_limit_is_killed(patient) -> None:
     assert result.contained
 
 
-def test_a_program_that_loops_forever_is_killed_on_expiry(pin) -> None:
+def test_a_program_that_loops_forever_is_killed_on_expiry(pin: Pin) -> None:
     """A short timeout on purpose: the mechanism is under test, not the number. The
     configured number is asserted from `pin.toml` in `test_sandbox.py`.
 
@@ -187,27 +195,78 @@ def test_a_program_that_loops_forever_is_killed_on_expiry(pin) -> None:
     )
 
 
-def test_the_container_does_not_survive_the_timeout(pin) -> None:
+def _docker_lists_container(name: str) -> bool:
+    listed = subprocess.run(
+        ["docker", "ps", "-a", "--filter", f"name=^{name}$", "--format", "{{.Names}}"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return name in listed.stdout.splitlines()
+
+
+def _assert_container_removed(name: str) -> None:
+    deadline = time.monotonic() + CONTAINER_REMOVAL_GRACE
+    while _docker_lists_container(name):
+        assert time.monotonic() < deadline, (
+            f"{name} is still listed after {CONTAINER_REMOVAL_GRACE}s of cleanup"
+        )
+        time.sleep(0.1)
+
+
+def test_cleanup_check_retries_a_transient_listing(monkeypatch: pytest.MonkeyPatch) -> None:
+    name = "popquiz-sandbox-timeout-probe"
+    listings = iter((f"{name}\n", ""))
+
+    def docker_ps(argv: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(argv, 0, stdout=next(listings))
+
+    monkeypatch.setattr(subprocess, "run", docker_ps)
+
+    _assert_container_removed(name)
+
+    assert next(listings, None) is None
+
+
+def test_cleanup_check_detects_a_container_left_behind(pin: Pin) -> None:
+    """Use an exited container to exercise the listing's `-a` flag."""
+    name = f"popquiz-sandbox-list-probe-{uuid4().hex[:12]}"
+    subprocess.run(
+        ["docker", "create", "--network", "none", "--name", name, pin.image, "true"],
+        capture_output=True,
+        check=True,
+    )
+    try:
+        subprocess.run(["docker", "start", "--attach", name], capture_output=True, check=True)
+        with pytest.raises(AssertionError, match=f"{name} is still listed"):
+            _assert_container_removed(name)
+    finally:
+        subprocess.run(["docker", "rm", "-f", name], capture_output=True, check=True)
+
+
+def test_the_container_does_not_survive_the_timeout(pin: Pin) -> None:
     """"Hard timeout" means the container is gone, not merely orphaned. Killing the
     `docker` CLI would leave it running and still holding its limits."""
     name = "popquiz-sandbox-timeout-probe"
     subprocess.run(["docker", "rm", "-f", name], capture_output=True, check=False)
 
-    run_in_sandbox(program("loops_forever"), "run", pin=_with_timeout(pin, LOOP_TIMEOUT), container_name=name)
-
-    still_there = subprocess.run(
-        ["docker", "ps", "-a", "--filter", f"name=^{name}$", "--format", "{{.Names}}"],
-        capture_output=True,
-        text=True,
-        check=False,
+    result = run_in_sandbox(
+        program("loops_forever"),
+        "run",
+        pin=_with_timeout(pin, LOOP_TIMEOUT),
+        container_name=name,
     )
-    assert name not in still_there.stdout, f"{name} outlived its deadline"
+
+    assert result.timed_out
+    assert result.exit_code is None
+
+    _assert_container_removed(name)
 
 
 # --- The image is the one the pin describes ----------------------------------
 
 
-def test_the_image_reports_the_pinned_toolchain(pin) -> None:
+def test_the_image_reports_the_pinned_toolchain(pin: Pin) -> None:
     """The pin's recorded fields are what this image actually says, not what
     someone typed into `pin.toml` (D-17, and the house rule about writing down what
     a program prints).
@@ -229,7 +288,7 @@ def test_the_image_reports_the_pinned_toolchain(pin) -> None:
     )
 
 
-def test_miri_is_installed_and_needs_no_network(pin) -> None:
+def test_miri_is_installed_and_needs_no_network(pin: Pin) -> None:
     """The image's whole reason for existing is that Miri is ready inside it with
     `--network none`. This does not prove anything about UB — Miri proves absence of
     UB on executed paths only (`SPEC.md` §7.2), and what it proves about a
@@ -247,7 +306,7 @@ def test_miri_is_installed_and_needs_no_network(pin) -> None:
     assert pin.miri_version.split()[-1] in out.stdout
 
 
-def test_a_trivial_program_runs_under_miri_in_the_sandbox(pin) -> None:
+def test_a_trivial_program_runs_under_miri_in_the_sandbox(pin: Pin) -> None:
     """Miri end to end through `run_in_sandbox`, so the `miri` mode is known to work
     before T-15b builds a verifier on top of it."""
     result = run_in_sandbox(
