@@ -30,6 +30,7 @@ target/
 # Editors and OS
 .DS_Store
 .idea/
+.zed/
 *.swp
 .vscode/*
 !.vscode/extensions.json
