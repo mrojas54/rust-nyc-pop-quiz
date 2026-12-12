@@ -24,3 +24,10 @@ packages = ["src/popquiz"]
 testpaths = ["tests"]
 # -q keeps the parallel `just test` output readable when three suites interleave.
 addopts = "-q"
+
+# Point Pyright at uv's environment, so editors and the LSP resolve pytest and
+# anthropic when started from this folder. The repo root's pyrightconfig.json
+# does the same for sessions started there.
+[tool.pyright]
+venvPath = "."
+venv = ".venv"
