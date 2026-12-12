@@ -1284,7 +1284,7 @@ def test_the_threshold_is_configuration_with_an_uncalibrated_default(
 @pytest.mark.parametrize("threshold", [0, -0.1, 1.01, float("nan"), True, "0.6"])
 def test_a_threshold_out_of_range_is_refused(threshold: object, history: History) -> None:
     with pytest.raises(DedupeError):
-        check("x", "fn main() {}", history, threshold=threshold)  # type: ignore[arg-type]
+        check("x", "fn main() {}", history, threshold=threshold)  # pyright: ignore[reportArgumentType]
 
 
 def test_two_near_identical_candidates_in_one_batch_are_caught_against_each_other(
